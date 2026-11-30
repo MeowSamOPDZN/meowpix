@@ -49,7 +49,7 @@ export default function ChatMessageView({ message, onRegisterCanvas, onRetry }: 
         <ImageGeneration
           status={status}
           prompt={message.prompt}
-          resolution="512 × 512"
+          resolution="4096 × 4096"
           aspectRatio="1 / 1"
           size="fluid"
           className="max-w-[320px] sm:max-w-[360px]"

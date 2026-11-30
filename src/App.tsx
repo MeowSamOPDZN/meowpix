@@ -449,7 +449,7 @@ export default function App() {
               <p className="mt-2 text-center text-[11px] text-muted-foreground">
                 Runs on your device · nothing is uploaded
                 {engine.provider === 'wasm'
-                  ? ' · WebGPU is not available here, so generation runs on CPU and takes a few minutes'
+                  ? ' · WebGPU is not available here, so generation runs on CPU and usually takes under a minute'
                   : ''}
               </p>
             </div>

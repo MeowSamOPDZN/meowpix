@@ -1,6 +1,6 @@
 // The Meopix engine: PixelQuill ONNX generation, ported from the
 // single-file site. Nothing about the model setup changed here — same
-// files, same IndexedDB store, same KV loop, same 512px download.
+// files, same IndexedDB store, same KV loop, same 4096px download.
 import * as ort from 'onnxruntime-web'
 
 // load the ORT wasm runtime from the jsdelivr CDN instead of bundling
@@ -300,12 +300,12 @@ export class MeopixEngine {
     ctx.putImageData(img, 0, 0)
   }
 
-  // the download is always a real 512x512 png: the 16x16 sprite scaled
+  // the download is always a real 4096x4096 png: the 16x16 sprite scaled
   // up with smoothing off, so every pixel stays a crisp block
   async makePngBlob(sprite: SpriteData): Promise<Blob | null> {
     const off = document.createElement('canvas')
-    off.width = 512
-    off.height = 512
+    off.width = 4096
+    off.height = 4096
     const octx = off.getContext('2d')
     if (!octx) return null
     octx.imageSmoothingEnabled = false
@@ -313,7 +313,7 @@ export class MeopixEngine {
     tmp.width = 16
     tmp.height = 16
     this.paintSprite(tmp.getContext('2d'), sprite.pal, sprite.slot)
-    octx.drawImage(tmp, 0, 0, 512, 512)
+    octx.drawImage(tmp, 0, 0, 4096, 4096)
     return new Promise((resolve) => {
       if (typeof off.toBlob === 'function') off.toBlob((b) => resolve(b), 'image/png')
       else resolve(null)
