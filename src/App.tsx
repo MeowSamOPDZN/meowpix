@@ -130,10 +130,19 @@ export default function App() {
     async (chatId: string, aiId: string, prompt: string) => {
       cancelSignal.current = { cancelled: false }
       setGenerating(true)
+      // the engine calls onStep 289 times per sprite; pushing every one
+      // through React re-renders the whole chat each time and that alone
+      // makes generation crawl on a phone, so only update when the shown
+      // percent actually changes
+      let lastPct = -1
       try {
         const result = await engine.generate(prompt, {
-          onStep: (done) =>
-            updateMessage(chatId, aiId, { progress: Math.round((done / TOTAL_POSITIONS) * 100) }),
+          onStep: (done) => {
+            const pct = Math.round((done / TOTAL_POSITIONS) * 100)
+            if (pct === lastPct) return
+            lastPct = pct
+            updateMessage(chatId, aiId, { progress: pct })
+          },
           onPaint: (pal, slot) => livePaintRef.current?.paint(pal, slot),
           signal: cancelSignal.current,
         })
@@ -272,7 +281,7 @@ export default function App() {
   const statusPill =
     modelState === 'ready' ? (
       <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-        Model ready · {engine.provider === 'webgpu' ? 'WebGPU' : 'CPU'}
+        Model ready · {engine.useKV ? 'KV' : 'Full'} · {engine.provider === 'webgpu' ? 'WebGPU' : 'CPU'}
       </span>
     ) : modelState === 'booting' ? (
       <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-600 dark:text-amber-400">

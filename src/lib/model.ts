@@ -5,7 +5,18 @@ import * as ort from 'onnxruntime-web'
 
 // load the ORT wasm runtime from the jsdelivr CDN instead of bundling
 // the 29 MB file, so the deploy stays small. Same version as package.json.
-ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
+// the guards are for the test mock, which may not have env at all.
+try {
+  if (ort.env?.wasm) {
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
+    // let wasm use every core the phone has; without this it runs one thread
+    // and a sprite takes minutes instead of seconds
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4
+    ort.env.wasm.numThreads = Math.max(1, Math.min(cores, 4))
+  }
+} catch {
+  /* single thread then */
+}
 
 // one place for the model files, change it here and it changes everywhere
 export const MODEL_BASE_URL =

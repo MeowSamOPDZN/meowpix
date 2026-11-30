@@ -62,6 +62,7 @@ const ortMock = vi.hoisted(() => {
   return {
     Tensor: MockTensor,
     InferenceSession: { create: async () => new MockSession() },
+    env: { wasm: { wasmPaths: '', numThreads: 1 } },
   }
 })
 
