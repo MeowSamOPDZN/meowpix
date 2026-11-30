@@ -331,17 +331,21 @@ export class MeopixEngine {
     })
   }
 
-  // WebGPU first, WASM if the device has no WebGPU. When the decoder is
-  // the kv one, each provider also has to survive one real kv step with
-  // an empty cache before it counts, so a session that cannot run the
-  // step falls back instead of breaking generation later
+  // WASM first, WebGPU second. The old site ran ORT 1.17 where WebGPU
+  // never engaged on the phone, so it always used WASM and was fast.
+  // The rebuild uses ORT 1.31 where WebGPU does engage — but for this
+  // tiny model each step syncs the logits back to the CPU, and that
+  // per-step WebGPU overhead makes it slower than multithreaded WASM.
+  // When the decoder is the kv one, each provider also has to survive
+  // one real kv step with an empty cache before it counts, so a session
+  // that cannot run the step falls back instead of breaking later
   private async createSessions(
     encBuf: Uint8Array,
     decBuf: Uint8Array,
     useKV: boolean,
   ): Promise<{ enc: ort.InferenceSession; dec: ort.InferenceSession; provider: string }> {
     let lastErr: unknown = null
-    for (const provider of ['webgpu', 'wasm']) {
+    for (const provider of ['wasm', 'webgpu']) {
       try {
         const enc = await ort.InferenceSession.create(encBuf, { executionProviders: [provider] })
         const dec = await ort.InferenceSession.create(decBuf, { executionProviders: [provider] })
