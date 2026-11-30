@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meopix — Pixel Sprite Generation</title>
+<meta name="description" content="Meopix — generate 16x16 pixel sprites in your browser, free and unlimited. The model runs entirely on your device.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // the Tailwind CDN may be blocked, keep the page working without it
+  if (typeof tailwind !== 'undefined') {
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          ink: '#111116',
+          muted: '#8E8E9E',
+          navy: '#1E1E3F',
+          surface: '#F4F4F8',
+          surface2: '#F0F0F5',
+          pinkp: '#F4B6D0',
+          bluep: '#A9D6F8',
+          lavp: '#C7B8F6',
+          peachp: '#F9D4BE',
+          mintp: '#B8EADB'
+        },
+        fontFamily: {
+          sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          mono: ['"Space Mono"', 'monospace']
+        }
+      }
+    }
+  };
+  }
+</script>
+<style>
+  /* page background, warm off-white with a pastel watercolour wash */
+  .wash {
+    background-color: #FBFAF6;
+    background-image:
+      radial-gradient(circle at 18% 30%, #f4b6d05c 0%, transparent 52%),
+      radial-gradient(circle at 82% 24%, #a9d6f861 0%, transparent 50%),
+      radial-gradient(circle at 52% 82%, #c7b8f657 0%, transparent 54%);
+    background-attachment: fixed;
+  }
+  [hidden] { display: none !important; }
+  .pixelated { image-rendering: pixelated; }
+  .mono { font-family: 'Space Mono', monospace; }
+
+  /* soft drifting pastel blobs behind the app */
+  .blob {
+    position: fixed;
+    border-radius: 9999px;
+    filter: blur(72px);
+    opacity: .5;
+    pointer-events: none;
+    animation: drift 26s ease-in-out infinite alternate;
+    z-index: 0;
+  }
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(34px, -26px, 0) scale(1.09); }
+  }
+
+  /* entrance motion, staggered with inline animation-delay */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  .rise { animation: fadeUp .6s cubic-bezier(.22, 1, .36, 1) both; }
+
+  /* gentle bob for the big circle, slow spin for its sparkle */
+  @keyframes floaty {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-9px); }
+  }
+  .floaty { animation: floaty 5s ease-in-out infinite; }
+  @keyframes spinSlow { to { transform: rotate(360deg); } }
+  .spin-slow { animation: spinSlow 16s linear infinite; }
+  @keyframes pulseSoft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .5; }
+  }
+  .pulse-soft { animation: pulseSoft 2.4s ease-in-out infinite; }
+
+  /* sprite pops in when it finishes */
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(.82); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .pop-in { animation: popIn .38s cubic-bezier(.22, 1, .36, 1) both; }
+
+  /* history items slide in from the top */
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: none; }
+  }
+  .slide-in { animation: slideIn .35s ease both; }
+
+  /* shimmer sweep across the generate button while it works */
+  @keyframes shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+  .shimmer {
+    background-image: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  /* modal entrance, beUI style: small scale up from the center */
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(.94) translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  .modal-in { animation: modalIn .3s cubic-bezier(.22, 1, .36, 1) both; }
+  @keyframes modalOut {
+    to { opacity: 0; transform: scale(.96) translateY(8px); }
+  }
+  .modal-out { animation: modalOut .22s ease both; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .fade-in { animation: fadeIn .25s ease both; }
+
+  /* thin scrollbars for the history list */
+  .nice-scroll::-webkit-scrollbar { width: 6px; }
+  .nice-scroll::-webkit-scrollbar-track { background: transparent; }
+  .nice-scroll::-webkit-scrollbar-thumb { background: #E4E4EC; border-radius: 999px; }
+
+  /* respect reduced motion: kill the loops, keep everything instant */
+  @media (prefers-reduced-motion: reduce) {
+    .blob, .floaty, .spin-slow, .pulse-soft, .shimmer { animation: none !important; }
+    .rise, .pop-in, .slide-in, .modal-in, .fade-in { animation-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body class="wash min-h-screen font-sans text-ink antialiased">
+<div class="blob w-[420px] h-[420px] bg-pinkp -top-24 -left-24" aria-hidden="true"></div>
+<div class="blob w-[380px] h-[380px] bg-bluep top-1/3 -right-28" style="animation-delay:-9s" aria-hidden="true"></div>
+<div class="blob w-[360px] h-[360px] bg-lavp -bottom-28 left-1/3" style="animation-delay:-17s" aria-hidden="true"></div>
+
+<div class="relative z-10 mx-auto max-w-[1440px] px-3 py-4 sm:px-5 sm:py-6">
+  <div class="rise overflow-hidden rounded-[28px] bg-white shadow-[0_24px_70px_-24px_rgba(30,30,63,0.28)] ring-1 ring-black/5">
+
+    <!-- top bar -->
+    <header class="flex flex-wrap items-center gap-3 border-b border-black/5 px-4 py-3 sm:px-5">
+      <a href="#" class="flex items-center gap-2.5" onclick="return false">
+        <span class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-pinkp via-lavp to-bluep text-xl font-extrabold text-navy shadow-sm">M</span>
+        <span class="text-lg font-extrabold tracking-tight">Meopix</span>
+      </a>
+
+      <nav class="ml-1 flex items-center gap-1 rounded-full bg-surface p-1" aria-label="Modes">
+        <button id="tabImage" data-tab="Image" class="tab-btn flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold shadow-sm transition hover:bg-white">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.5-3.5L6 23"/></svg>
+          Image
+        </button>
+        <button id="tabVideo" data-tab="Video" class="tab-btn flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold text-muted transition hover:bg-white hover:text-ink">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="3"/><path d="m17 10 5-3v10l-5-3"/></svg>
+          Video
+        </button>
+        <button id="tabAi" data-tab="AI tools" class="tab-btn flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold text-muted transition hover:bg-white hover:text-ink">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.6 3.8 2.5 5.7 6.3 6.3-3.8.6-5.7 2.5-6.3 6.3-.6-3.8-2.5-5.7-6.3-6.3C9.5 8.7 11.4 6.8 12 3Z"/><path d="M19 15c.3 1.9 1.2 2.8 3.1 3.1-1.9.3-2.8 1.2-3.1 3.1-.3-1.9-1.2-2.8-3.1-3.1 1.9-.3 2.8-1.2 3.1-3.1Z"/></svg>
+          AI tools
+        </button>
+      </nav>
+
+      <div class="relative mx-auto hidden w-full max-w-md md:block">
+        <svg class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="searchInput" type="text" placeholder="Search.." autocomplete="off" class="w-full rounded-full border border-transparent bg-surface py-2.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-muted focus:border-lavp focus:bg-white focus:ring-2 focus:ring-lavp/40">
+      </div>
+
+      <div class="ml-auto flex items-center gap-2">
+        <button id="msgBtn" class="grid h-10 w-10 place-items-center rounded-full text-ink transition hover:bg-surface" title="Messages" aria-label="Messages">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+        </button>
+        <div class="relative">
+          <button id="bellBtn" class="relative grid h-10 w-10 place-items-center rounded-full text-ink transition hover:bg-surface" title="Notifications" aria-label="Notifications">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+            <span class="absolute right-2 top-2 h-2 w-2 rounded-full bg-pinkp ring-2 ring-white"></span>
+          </button>
+          <div id="bellMenu" class="absolute right-0 top-12 z-40 hidden w-72 rounded-2xl border border-black/5 bg-white p-4 shadow-xl">
+            <p class="text-sm font-bold">Notifications</p>
+            <p class="mt-1 text-sm text-muted">No new notifications. Your sprites will show up here when they finish.</p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex flex-col lg:flex-row">
+
+      <!-- slim icon sidebar -->
+      <nav class="rise flex flex-row items-center gap-1.5 border-b border-black/5 px-3 py-2.5 lg:w-[68px] lg:flex-col lg:border-b-0 lg:border-r lg:px-0 lg:py-4" style="animation-delay:.08s" aria-label="Sections">
+        <button data-side="home" class="side-btn grid h-10 w-10 shrink-0 place-items-center rounded-full bg-navy text-white shadow-sm transition hover:scale-105" title="Home" aria-label="Home">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/></svg>
+        </button>
+        <button data-side="create" class="side-btn grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink" title="Create" aria-label="Create">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.5-3.5L6 23"/></svg>
+        </button>
+        <button data-side="chat" class="side-btn grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink" title="Chat" aria-label="Chat">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+        </button>
+        <button data-side="grid" class="side-btn grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink" title="Gallery" aria-label="Gallery">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+        <button data-side="settings" class="side-btn grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink" title="Settings" aria-label="Settings">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h.1a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        </button>
+        <button data-side="help" class="side-btn mt-auto grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink" title="Help" aria-label="Help">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+        </button>
+      </nav>
+
+      <!-- left control panel -->
+      <aside class="rise w-full shrink-0 border-b border-black/5 px-5 py-6 lg:w-[300px] lg:border-b-0 lg:border-r" style="animation-delay:.14s">
+        <div class="floaty mx-auto grid h-[132px] w-[132px] place-items-center rounded-full bg-surface2">
+          <svg class="spin-slow h-10 w-10 text-navy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3c.6 3.8 2.5 5.7 6.3 6.3-3.8.6-5.7 2.5-6.3 6.3-.6-3.8-2.5-5.7-6.3-6.3C9.5 8.7 11.4 6.8 12 3Z"/></svg>
+        </div>
+
+        <h1 class="mt-5 text-center text-[22px] font-bold leading-tight tracking-tight">Pixel Sprite Generation</h1>
+        <p class="mt-1 text-center text-sm text-muted">Tiny pixels, big imagination</p>
+
+        <!-- describe card -->
+        <div class="mt-5 rounded-2xl bg-surface p-4">
+          <div class="flex items-center justify-between">
+            <label for="promptInput" class="text-sm font-bold">Describe your sprite</label>
+            <button id="suggestBtn" class="flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold text-navy transition hover:bg-white">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3c.6 3.8 2.5 5.7 6.3 6.3-3.8.6-5.7 2.5-6.3 6.3-.6-3.8-2.5-5.7-6.3-6.3C9.5 8.7 11.4 6.8 12 3Z"/></svg>
+              Suggest
+            </button>
+          </div>
+          <textarea id="promptInput" rows="2" placeholder="Describe your sprite or upload" class="mt-2.5 w-full resize-none rounded-xl border border-transparent bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-lavp focus:ring-2 focus:ring-lavp/40"></textarea>
+          <div class="mt-2 flex items-center justify-between">
+            <button id="sparkleBtn" class="grid h-8 w-8 place-items-center rounded-full text-navy transition hover:bg-white" title="Surprise me" aria-label="Surprise me">
+              <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3c.6 3.8 2.5 5.7 6.3 6.3-3.8.6-5.7 2.5-6.3 6.3-.6-3.8-2.5-5.7-6.3-6.3C9.5 8.7 11.4 6.8 12 3Z"/></svg>
+            </button>
+            <button id="uploadBtn" class="grid h-8 w-8 place-items-center rounded-full text-navy transition hover:bg-white" title="Add a reference image" aria-label="Add a reference image">
+              <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.5-3.5L6 23"/></svg>
+            </button>
+            <input id="uploadInput" type="file" accept="image/*" class="hidden" aria-hidden="true" tabindex="-1">
+          </div>
+          <div id="refPreview" class="mt-2 hidden items-center gap-2 rounded-xl bg-white p-2">
+            <img id="refImg" class="h-10 w-10 rounded-lg object-cover" alt="Reference">
+            <span class="min-w-0 flex-1 truncate text-xs text-muted">Reference image — just for you to look at while you write</span>
+            <button id="refRemove" class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink" aria-label="Remove reference image">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- dropdown rows -->
+        <div class="mt-4 space-y-2">
+          <div class="relative">
+            <button id="styleBtn" class="flex w-full items-center gap-2.5 rounded-2xl bg-white px-3.5 py-3 text-left text-sm font-semibold ring-1 ring-black/5 transition hover:bg-surface">
+              <svg class="h-[18px] w-[18px] text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1" fill="currentColor" stroke="none"/><path d="M12 21a9 9 0 0 0 9-9c0-1.5-1-2.5-2.5-2.5h-2a2 2 0 0 1-1.5-3.2A9 9 0 0 0 12 21Z"/></svg>
+              Style
+              <span id="styleValue" class="ml-auto font-medium text-muted">Pixel</span>
+              <svg class="h-4 w-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="styleMenu" class="absolute left-0 right-0 top-[calc(100%+6px)] z-40 hidden rounded-2xl border border-black/5 bg-white p-1.5 shadow-xl">
+              <button data-style="Pixel" class="style-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Pixel <span class="check text-navy">✓</span></button>
+              <button data-style="Cute" class="style-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Cute <span class="check invisible text-navy">✓</span></button>
+              <button data-style="Retro" class="style-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Retro <span class="check invisible text-navy">✓</span></button>
+              <button data-style="Dark" class="style-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Dark <span class="check invisible text-navy">✓</span></button>
+            </div>
+          </div>
+
+          <div class="relative">
+            <button id="modelBtn" class="flex w-full items-center gap-2.5 rounded-2xl bg-white px-3.5 py-3 text-left text-sm font-semibold ring-1 ring-black/5 transition hover:bg-surface">
+              <svg class="h-[18px] w-[18px] text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5L7 22H2v-5L15 4Z"/><path d="m13 6 5 5"/></svg>
+              Model
+              <span id="modelValue" class="ml-auto font-medium text-muted">Meopix 1</span>
+              <svg class="h-4 w-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="modelMenu" class="absolute left-0 right-0 top-[calc(100%+6px)] z-40 hidden rounded-2xl border border-black/5 bg-white p-1.5 shadow-xl">
+              <button data-model="Meopix 1" class="model-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Meopix 1 <span class="check text-navy">✓</span></button>
+              <button class="flex w-full cursor-not-allowed items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium text-muted" disabled>Meopix 2 <span class="text-xs">soon</span></button>
+            </div>
+          </div>
+
+          <div class="relative">
+            <button id="aspectBtn" class="flex w-full items-center gap-2.5 rounded-2xl bg-white px-3.5 py-3 text-left text-sm font-semibold ring-1 ring-black/5 transition hover:bg-surface">
+              <svg class="h-[18px] w-[18px] text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+              Aspect Ratio
+              <span id="aspectValue" class="ml-auto font-medium text-muted">3:4</span>
+              <svg class="h-4 w-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="aspectMenu" class="absolute left-0 right-0 top-[calc(100%+6px)] z-40 hidden rounded-2xl border border-black/5 bg-white p-1.5 shadow-xl">
+              <button data-aspect="1:1" class="aspect-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">1:1 <span class="check invisible text-navy">✓</span></button>
+              <button data-aspect="4:3" class="aspect-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">4:3 <span class="check invisible text-navy">✓</span></button>
+              <button data-aspect="3:4" class="aspect-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">3:4 <span class="check text-navy">✓</span></button>
+              <button data-aspect="16:9" class="aspect-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">16:9 <span class="check invisible text-navy">✓</span></button>
+              <button data-aspect="9:16" class="aspect-opt flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">9:16 <span class="check invisible text-navy">✓</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- aspect pills -->
+        <div id="aspectPills" class="mt-4 flex items-center gap-1.5" role="group" aria-label="Aspect ratio">
+          <button data-aspect="1:1" class="aspect-pill flex-1 rounded-full py-1.5 text-xs font-bold text-muted transition hover:bg-surface">1:1</button>
+          <button data-aspect="4:3" class="aspect-pill flex-1 rounded-full py-1.5 text-xs font-bold text-muted transition hover:bg-surface">4:3</button>
+          <button data-aspect="3:4" class="aspect-pill flex-1 rounded-full bg-navy py-1.5 text-xs font-bold text-white shadow-sm">3:4</button>
+          <button data-aspect="16:9" class="aspect-pill flex-1 rounded-full py-1.5 text-xs font-bold text-muted transition hover:bg-surface">16:9</button>
+          <button data-aspect="9:16" class="aspect-pill flex-1 rounded-full py-1.5 text-xs font-bold text-muted transition hover:bg-surface">9:16</button>
+        </div>
+
+        <!-- generate -->
+        <div class="relative mt-5 overflow-hidden rounded-full">
+          <button id="generateBtn" disabled class="relative flex w-full items-center justify-center gap-2 rounded-full bg-navy px-4 py-3.5 text-sm font-bold text-white shadow-md transition hover:scale-[1.02] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3c.6 3.8 2.5 5.7 6.3 6.3-3.8.6-5.7 2.5-6.3 6.3-.6-3.8-2.5-5.7-6.3-6.3C9.5 8.7 11.4 6.8 12 3Z"/></svg>
+            <span id="generateLabel">Generate</span>
+          </button>
+          <span id="generateShimmer" class="pointer-events-none absolute inset-0 hidden rounded-full"></span>
+        </div>
+        <p id="wasmNote" class="mt-3 hidden rounded-xl bg-peachp/50 px-3 py-2 text-center text-xs font-medium leading-relaxed text-ink/80">WebGPU is not available on this device, so generation runs on CPU and takes a few minutes.</p>
+        <p class="mt-3 text-center text-xs text-muted">Free &amp; unlimited — runs on your device.</p>
+      </aside>
+
+      <!-- center canvas + thumbnails -->
+      <main class="rise min-w-0 flex-1 px-4 py-5 sm:px-6" style="animation-delay:.2s">
+        <div class="flex h-full flex-col gap-4">
+          <section class="relative flex min-h-[540px] flex-1 items-center justify-center overflow-hidden rounded-[24px] bg-white ring-1 ring-black/5">
+            <!-- top-right actions -->
+            <div class="absolute right-4 top-4 z-20 flex items-center gap-2">
+              <button id="heartBtn" class="grid h-10 w-10 place-items-center rounded-full bg-white text-ink shadow-sm ring-1 ring-black/5 transition hover:scale-105" title="Like" aria-label="Like">
+                <svg id="heartIcon" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></svg>
+              </button>
+              <button id="downloadBtn" class="grid h-10 w-10 place-items-center rounded-full bg-white text-ink shadow-sm ring-1 ring-black/5 transition hover:scale-105" title="Download PNG" aria-label="Download PNG">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+              </button>
+              <div class="relative">
+                <button id="canvasMenuBtn" class="grid h-10 w-10 place-items-center rounded-full bg-white text-ink shadow-sm ring-1 ring-black/5 transition hover:scale-105" title="More" aria-label="More options">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+                </button>
+                <div id="canvasMenu" class="absolute right-0 top-12 z-40 hidden w-48 rounded-2xl border border-black/5 bg-white p-1.5 shadow-xl">
+                  <button id="canvasDl" class="flex w-full rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Download PNG</button>
+                  <button id="canvasCopy" class="flex w-full rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Copy prompt</button>
+                  <button id="canvasRemove" class="flex w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-500 transition hover:bg-red-50">Remove from history</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- stage: placeholder, sprite, progress -->
+            <div id="stageWrap" class="relative flex items-center justify-center" style="aspect-ratio: 3 / 4; width: min(100%, 420px);">
+              <div id="placeholderIcon" class="pointer-events-none absolute inset-0 grid place-items-center">
+                <svg class="h-[200px] w-[200px] text-navy/80" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+                  <rect x="22" y="22" width="156" height="156" rx="38"/>
+                  <circle cx="78" cy="82" r="10"/>
+                  <path d="M56 128 Q 100 102 144 128"/>
+                </svg>
+              </div>
+              <canvas id="spriteCanvas" width="16" height="16" class="pixelated pop-in relative hidden w-[min(78%,380px)] rounded-lg" aria-label="Generated pixel sprite"></canvas>
+              <div id="genOverlay" class="absolute bottom-16 left-1/2 hidden w-[240px] -translate-x-1/2 flex-col items-center gap-2 rounded-2xl bg-white/95 p-4 shadow-lg ring-1 ring-black/5">
+                <svg class="pulse-soft h-6 w-6 text-navy" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3c.6 3.8 2.5 5.7 6.3 6.3-3.8.6-5.7 2.5-6.3 6.3-.6-3.8-2.5-5.7-6.3-6.3C9.5 8.7 11.4 6.8 12 3Z"/></svg>
+                <p id="genPctText" class="mono text-sm font-bold">Generating… 0%</p>
+                <div class="h-2 w-full overflow-hidden rounded-full bg-surface2">
+                  <div id="genBarFill" class="h-full rounded-full bg-navy transition-[width] duration-150" style="width: 0%"></div>
+                </div>
+                <p class="text-[11px] text-muted">Running the model on your device</p>
+              </div>
+            </div>
+
+            <!-- bottom-center row -->
+            <div class="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2">
+              <button id="surpriseBtn" class="grid h-10 w-10 place-items-center rounded-full bg-white text-navy shadow-sm ring-1 ring-black/5 transition hover:scale-105" title="Surprise me" aria-label="Surprise me">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3c.6 3.8 2.5 5.7 6.3 6.3-3.8.6-5.7 2.5-6.3 6.3-.6-3.8-2.5-5.7-6.3-6.3C9.5 8.7 11.4 6.8 12 3Z"/></svg>
+              </button>
+              <button id="undoBtn" class="grid h-10 w-10 place-items-center rounded-full bg-white text-ink shadow-sm ring-1 ring-black/5 transition hover:scale-105" title="Previous sprite" aria-label="Previous sprite">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg>
+              </button>
+              <button id="redoBtn" class="grid h-10 w-10 place-items-center rounded-full bg-white text-ink shadow-sm ring-1 ring-black/5 transition hover:scale-105" title="Next sprite" aria-label="Next sprite">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/></svg>
+              </button>
+              <button id="expandBtn" class="grid h-10 w-10 place-items-center rounded-full bg-white text-ink shadow-sm ring-1 ring-black/5 transition hover:scale-105" title="View bigger" aria-label="View bigger">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+              </button>
+            </div>
+          </section>
+
+          <!-- bottom quick picks -->
+          <div class="grid grid-cols-4 gap-3">
+            <button data-prompt="cute pixel cat" class="quick-pick group rounded-2xl bg-white p-3 ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md">
+              <span class="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-pinkp/40 text-navy/80 transition group-hover:scale-110">
+                <svg class="h-6 w-6" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" aria-hidden="true"><rect x="22" y="22" width="156" height="156" rx="38"/><circle cx="78" cy="82" r="10"/><path d="M56 128 Q 100 102 144 128"/></svg>
+              </span>
+              <span class="mono mt-2 block text-center text-[11px] font-bold text-muted">cat</span>
+            </button>
+            <button data-prompt="cute teal slime" class="quick-pick group rounded-2xl bg-white p-3 ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md">
+              <span class="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-mintp/50 text-navy/80 transition group-hover:scale-110">
+                <svg class="h-6 w-6" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" aria-hidden="true"><rect x="22" y="22" width="156" height="156" rx="38"/><circle cx="78" cy="82" r="10"/><path d="M56 128 Q 100 102 144 128"/></svg>
+              </span>
+              <span class="mono mt-2 block text-center text-[11px] font-bold text-muted">slime</span>
+            </button>
+            <button data-prompt="golden sword" class="quick-pick group rounded-2xl bg-white p-3 ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md">
+              <span class="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-peachp/50 text-navy/80 transition group-hover:scale-110">
+                <svg class="h-6 w-6" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" aria-hidden="true"><rect x="22" y="22" width="156" height="156" rx="38"/><circle cx="78" cy="82" r="10"/><path d="M56 128 Q 100 102 144 128"/></svg>
+              </span>
+              <span class="mono mt-2 block text-center text-[11px] font-bold text-muted">sword</span>
+            </button>
+            <button data-prompt="reef shark" class="quick-pick group rounded-2xl bg-white p-3 ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md">
+              <span class="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-bluep/40 text-navy/80 transition group-hover:scale-110">
+                <svg class="h-6 w-6" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" aria-hidden="true"><rect x="22" y="22" width="156" height="156" rx="38"/><circle cx="78" cy="82" r="10"/><path d="M56 128 Q 100 102 144 128"/></svg>
+              </span>
+              <span class="mono mt-2 block text-center text-[11px] font-bold text-muted">shark</span>
+            </button>
+          </div>
+        </div>
+      </main>
+
+      <!-- right history panel -->
+      <aside class="rise w-full shrink-0 border-t border-black/5 px-5 py-6 lg:w-[300px] lg:border-l lg:border-t-0" style="animation-delay:.26s">
+        <div class="flex items-baseline justify-between">
+          <h2 class="text-base font-bold">History</h2>
+          <button id="viewAllBtn" class="text-xs font-semibold text-muted transition hover:text-ink">View All</button>
+        </div>
+        <div id="historyList" class="nice-scroll mt-4 max-h-[430px] space-y-2.5 overflow-y-auto pr-1"></div>
+        <p id="historyEmpty" class="mt-4 hidden rounded-2xl bg-surface p-4 text-center text-sm text-muted">Nothing here yet — your sprites will show up after you generate one.</p>
+      </aside>
+
+    </div>
+  </div>
+
+  <p class="mt-4 text-center text-xs text-muted">Meopix — tiny pixels, big imagination. Model runs on your device, nothing is uploaded.</p>
+</div>
+
+<!-- model download modal, cannot be closed until the model is ready -->
+<div id="modelModal" class="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-in w-full max-w-md rounded-[24px] bg-white p-6 shadow-2xl sm:p-7">
+    <span class="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-pinkp via-lavp to-bluep text-2xl font-extrabold text-navy">M</span>
+    <h2 id="modalTitle" class="mt-4 text-xl font-extrabold tracking-tight">Download the model to start</h2>
+    <p class="mt-1.5 text-sm leading-relaxed text-muted">Meopix runs entirely on your device. The model is about 246 MB — it downloads once, then it is cached and later visits load fast. Nothing you type is ever uploaded.</p>
+
+    <div id="modalProgress" class="mt-5 hidden">
+      <div class="flex items-baseline justify-between gap-2">
+        <p id="modalFileLabel" class="text-sm font-bold">Downloading…</p>
+        <p id="modalPct" class="mono text-sm font-bold">0%</p>
+      </div>
+      <div class="mt-2 h-2.5 overflow-hidden rounded-full bg-surface2">
+        <div id="modalBarFill" class="h-full rounded-full bg-navy transition-[width] duration-150" style="width: 0%"></div>
+      </div>
+      <p id="modalMb" class="mono mt-2 text-xs text-muted">0 MB / 246 MB</p>
+    </div>
+
+    <div id="modalError" class="mt-5 hidden rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-600"></div>
+
+    <button id="modalDownloadBtn" class="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-navy px-4 py-3.5 text-sm font-bold text-white shadow-md transition hover:scale-[1.02] active:scale-[0.99]">
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+      Download model
+    </button>
+    <button id="modalRetryBtn" class="mt-6 hidden w-full items-center justify-center gap-2 rounded-full bg-navy px-4 py-3.5 text-sm font-bold text-white shadow-md transition hover:scale-[1.02] active:scale-[0.99]">
+      Retry download
+    </button>
+    <p class="mono mt-4 text-center text-[11px] text-muted">246 MB · runs on your device · cached after first download</p>
+  </div>
+</div>
+
+<!-- expanded sprite view -->
+<div id="lightbox" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Sprite preview">
+  <div class="fade-in relative rounded-[24px] bg-white p-5 shadow-2xl sm:p-6">
+    <button id="lightboxClose" class="absolute -right-2 -top-2 grid h-9 w-9 place-items-center rounded-full bg-white text-ink shadow-md ring-1 ring-black/5 transition hover:scale-105" aria-label="Close preview">
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <canvas id="lightboxCanvas" width="16" height="16" class="pixelated h-[300px] w-[300px] rounded-lg sm:h-[420px] sm:w-[420px]"></canvas>
+    <p id="lightboxPrompt" class="mt-4 max-w-[300px] truncate text-center text-sm font-semibold sm:max-w-[420px]"></p>
+  </div>
+</div>
+
+<!-- shared item menu, positioned next to the button that opened it -->
+<div id="itemMenu" class="fixed z-[70] hidden w-48 rounded-2xl border border-black/5 bg-white p-1.5 shadow-xl">
+  <button id="itemLoad" class="flex w-full rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Load sprite</button>
+  <button id="itemDl" class="flex w-full rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Download PNG</button>
+  <button id="itemCopy" class="flex w-full rounded-xl px-3 py-2 text-left text-sm font-medium transition hover:bg-surface">Copy prompt</button>
+  <button id="itemRemove" class="flex w-full rounded-xl px-3 py-2 text-left text-sm font-medium text-red-500 transition hover:bg-red-50">Remove</button>
+</div>
+
+<div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-[80] -translate-x-1/2 rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-white opacity-0 shadow-xl transition-opacity duration-300"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/ort.min.js"></script>
+<script>
+// one place for the model files, change it here and it changes everywhere
+const MODEL_BASE_URL = 'https://huggingface.co/Meowqara/meopix-1-onnx/resolve/main';
+const TOTAL_BYTES = 257913227;
+const CFG = 3.0;
+const TEMP = 1.0;
+const TOTAL_POSITIONS = 289;
+
+// app state
+const state = {
+  encSession: null,
+  decSession: null,
+  word2id: null,
+  palette: null,
+  modelReady: false,
+  downloading: false,
+  generating: false,
+  provider: null,
+  style: 'Pixel',
+  aspect: '3:4',
+  current: null,
+  items: [],
+  viewStack: [],
+  viewIndex: -1,
+  menuItem: null,
+  historyExpanded: false
+};
+
+// small helpers
+const $ = (id) => document.getElementById(id);
+const paint = () => new Promise((r) => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(r);
+  else setTimeout(r, 0);
+});
+const fmtMB = (n) => (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB';
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 2600);
+}
+
+// dropdown menus, one open at a time, close on outside click or Escape
+const openMenus = [];
+function toggleMenu(menu) {
+  const isOpen = !menu.classList.contains('hidden');
+  closeAllMenus();
+  if (!isOpen) {
+    menu.classList.remove('hidden');
+    openMenus.push(menu);
+  }
+}
+function closeAllMenus() {
+  while (openMenus.length) openMenus.pop().classList.add('hidden');
+  $('bellMenu').classList.add('hidden');
+  $('itemMenu').classList.add('hidden');
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.relative') && !e.target.closest('#itemMenu')) closeAllMenus();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeAllMenus();
+    closeLightbox();
+    // the download modal is never closed by Escape on purpose
+  }
+});
+
+// the model library may fail to load, never crash the page over it
+function hasOrt() {
+  return typeof ort !== 'undefined' && ort && typeof ort.InferenceSession !== 'undefined';
+}
+
+// fetch a file with byte progress, falls back to one shot when streaming is missing
+async function fetchWithProgress(url, onChunk) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('download failed: ' + url + ' (' + res.status + ')');
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const buf = await res.arrayBuffer();
+    onChunk(buf.byteLength);
+    return new Uint8Array(buf);
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const step = await reader.read();
+    if (step.done) break;
+    chunks.push(step.value);
+    received += step.value.length;
+    onChunk(received);
+  }
+  const out = new Uint8Array(received);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.length; }
+  return out;
+}
+
+function modalSetProgress(loaded, label) {
+  const pct = Math.max(0, Math.min(100, Math.round((loaded / TOTAL_BYTES) * 100)));
+  $('modalFileLabel').textContent = label;
+  $('modalPct').textContent = pct + '%';
+  $('modalBarFill').style.width = pct + '%';
+  $('modalMb').textContent = fmtMB(loaded) + ' / 246 MB';
+}
+
+function showModalError(msg) {
+  $('modalError').textContent = msg;
+  $('modalError').classList.remove('hidden');
+  $('modalDownloadBtn').classList.add('hidden');
+  $('modalRetryBtn').classList.remove('hidden');
+  $('modalRetryBtn').classList.add('flex');
+  $('modalProgress').classList.add('hidden');
+}
+
+// WebGPU first, WASM if the device has no WebGPU
+async function createSessions(encBuf, decBuf) {
+  let lastErr = null;
+  for (const provider of ['webgpu', 'wasm']) {
+    try {
+      const enc = await ort.InferenceSession.create(encBuf, { executionProviders: [provider] });
+      const dec = await ort.InferenceSession.create(decBuf, { executionProviders: [provider] });
+      return { enc, dec, provider };
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('could not start the model');
+}
+
+async function startDownload() {
+  if (state.downloading || state.modelReady) return;
+  if (!hasOrt()) {
+    showModalError('The model library failed to load. Check your connection and press Retry.');
+    return;
+  }
+  state.downloading = true;
+  $('modalError').classList.add('hidden');
+  $('modalRetryBtn').classList.add('hidden');
+  $('modalRetryBtn').classList.remove('flex');
+  $('modalDownloadBtn').classList.add('hidden');
+  $('modalProgress').classList.remove('hidden');
+  let loaded = 0;
+  try {
+    const encBuf = await fetchWithProgress(MODEL_BASE_URL + '/meopix_text_encoder.onnx', (got) => modalSetProgress(loaded + got, 'Downloading text encoder…'));
+    loaded += encBuf.length;
+    const decBuf = await fetchWithProgress(MODEL_BASE_URL + '/meopix_decoder.onnx', (got) => modalSetProgress(loaded + got, 'Downloading decoder…'));
+    loaded += decBuf.length;
+    modalSetProgress(loaded, 'Downloading word list…');
+    const word2id = await (await fetch(MODEL_BASE_URL + '/word2id.json')).json();
+    loaded += 142157;
+    modalSetProgress(loaded, 'Downloading palette…');
+    const palette = await (await fetch(MODEL_BASE_URL + '/palette.json')).json();
+    loaded += 61610;
+    modalSetProgress(TOTAL_BYTES, 'Starting the model…');
+    const sessions = await createSessions(encBuf, decBuf);
+    state.encSession = sessions.enc;
+    state.decSession = sessions.dec;
+    state.word2id = word2id;
+    state.palette = palette;
+    state.provider = sessions.provider;
+    state.modelReady = true;
+    state.downloading = false;
+    if (sessions.provider === 'wasm') $('wasmNote').classList.remove('hidden');
+    closeModal();
+    $('generateBtn').disabled = false;
+    toast('Model ready — describe a sprite and hit Generate');
+  } catch (err) {
+    console.error(err);
+    state.downloading = false;
+    showModalError('Could not download the model. Check your connection and try again.');
+  }
+}
+
+function closeModal() {
+  const modal = $('modelModal');
+  const card = modal.querySelector('.modal-in');
+  if (card) {
+    card.classList.remove('modal-in');
+    card.classList.add('modal-out');
+  }
+  modal.style.transition = 'opacity .22s ease';
+  modal.style.opacity = '0';
+  setTimeout(() => { modal.style.display = 'none'; }, 230);
+}
+
+// tokenize exactly like sample.py: lowercase, [a-z0-9] words, max 22,
+// BOS 1, then word ids, EOS 2, PAD 0, unknown words get UNK 3
+function tokenize(prompt, word2id) {
+  const words = prompt.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 22);
+  const ids = new BigInt64Array(24);
+  ids[0] = 1n;
+  let pos = 1;
+  for (const w of words) {
+    const id = word2id[w];
+    ids[pos] = BigInt(id === undefined ? 3 : id);
+    pos++;
+  }
+  ids[pos] = 2n;
+  return ids;
+}
+
+function blankIds() {
+  const ids = new BigInt64Array(24);
+  ids[0] = 1n;
+  ids[1] = 2n;
+  return ids;
+}
+
+// guided sampling: lu + cfg * (ln - lu), temperature, softmax, draw one index
+function sampleGuided(ln, lu) {
+  const n = ln.length;
+  const guided = new Float32Array(n);
+  let max = -Infinity;
+  for (let k = 0; k < n; k++) {
+    const g = lu[k] + CFG * (ln[k] - lu[k]);
+    guided[k] = g;
+    if (g > max) max = g;
+  }
+  const probs = new Float32Array(n);
+  let sum = 0;
+  for (let k = 0; k < n; k++) {
+    const p = Math.exp((guided[k] - max) / TEMP);
+    probs[k] = p;
+    sum += p;
+  }
+  let r = Math.random() * sum;
+  for (let k = 0; k < n; k++) {
+    r -= probs[k];
+    if (r <= 0) return k;
+  }
+  return n - 1;
+}
+
+function tensorI64(arr, dims) {
+  return new ort.Tensor('int64', arr, dims);
+}
+
+function sliceRow(data, row, width) {
+  return data.slice(row * width, (row + 1) * width);
+}
+
+// paint a 16x16 sprite into any canvas, slot 0 is transparent
+function paintSprite(ctx, pal, slot) {
+  if (!ctx || !state.palette) return;
+  const img = ctx.createImageData(16, 16);
+  for (let i = 0; i < 256; i++) {
+    const s = Number(slot[i]);
+    const o = i * 4;
+    if (s === 0) { img.data[o + 3] = 0; continue; }
+    const c = state.palette[Number(pal[s - 1])] || [0, 0, 0];
+    img.data[o] = c[0];
+    img.data[o + 1] = c[1];
+    img.data[o + 2] = c[2];
+    img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+const spriteCanvas = $('spriteCanvas');
+const sctx = spriteCanvas.getContext('2d');
+function drawSprite(pal, slot) {
+  paintSprite(sctx, pal, slot);
+}
+
+function setGenProgress(done) {
+  const pct = Math.round((done / TOTAL_POSITIONS) * 100);
+  $('genPctText').textContent = 'Generating… ' + pct + '%';
+  $('genBarFill').style.width = pct + '%';
+  $('generateLabel').textContent = 'Generating… ' + pct + '%';
+}
+
+function showGenOverlay(show) {
+  const ov = $('genOverlay');
+  ov.classList.toggle('hidden', !show);
+  ov.classList.toggle('flex', show);
+  if (show) {
+    $('placeholderIcon').classList.add('hidden');
+    spriteCanvas.classList.remove('hidden');
+    if (sctx) sctx.clearRect(0, 0, 16, 16);
+    setGenProgress(0);
+  }
+}
+
+function setGeneratingUI(on) {
+  $('generateBtn').disabled = on;
+  $('generateShimmer').classList.toggle('hidden', !on);
+  $('generateShimmer').classList.toggle('shimmer', on);
+  if (!on) $('generateLabel').textContent = 'Generate';
+}
+
+function titleFromPrompt(prompt) {
+  return prompt.replace(/\s+/g, ' ').trim().split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+function showSprite() {
+  $('placeholderIcon').classList.add('hidden');
+  spriteCanvas.classList.remove('hidden');
+  spriteCanvas.classList.remove('pop-in');
+  void spriteCanvas.offsetWidth;
+  spriteCanvas.classList.add('pop-in');
+}
+
+function pushView(item) {
+  state.viewStack = state.viewStack.slice(0, state.viewIndex + 1);
+  state.viewStack.push(item);
+  state.viewIndex = state.viewStack.length - 1;
+}
+
+function finishSprite(prompt, pal, slot) {
+  const item = {
+    id: 'g' + Date.now(),
+    title: titleFromPrompt(prompt),
+    desc: prompt,
+    tag: state.style,
+    time: 'just now',
+    prompt: prompt,
+    pal: Array.from(pal, Number),
+    slot: Array.from(slot, Number),
+    liked: false,
+    isDefault: false,
+    _fresh: true
+  };
+  state.current = item;
+  pushView(item);
+  state.items.unshift(item);
+  renderHistory();
+  showSprite();
+  updateHeart();
+}
+
+// the full loop: encode twice, then 32 palette + 256 pixel positions,
+// two decoder calls each, 578 calls per sprite
+async function generateSprite() {
+  if (!state.modelReady || state.generating) return;
+  const prompt = $('promptInput').value.trim();
+  if (!prompt) {
+    toast('Describe your sprite first');
+    $('promptInput').focus();
+    return;
+  }
+  state.generating = true;
+  setGeneratingUI(true);
+  showGenOverlay(true);
+  try {
+    const condIds = tokenize(prompt, state.word2id);
+    const txt = (await state.encSession.run({ ids: tensorI64(condIds, [1, 24]) })).txt;
+    const txtBlank = (await state.encSession.run({ ids: tensorI64(blankIds(), [1, 24]) })).txt;
+    const pal = new BigInt64Array(32);
+    const slot = new BigInt64Array(256);
+    const zeroSlot = new BigInt64Array(256);
+    let done = 0;
+    for (let i = 0; i < 32; i++) {
+      const outN = await state.decSession.run({ txt: txt, pal: tensorI64(pal, [1, 32]), slot: tensorI64(zeroSlot, [1, 256]) });
+      const outU = await state.decSession.run({ txt: txtBlank, pal: tensorI64(pal, [1, 32]), slot: tensorI64(zeroSlot, [1, 256]) });
+      pal[i] = BigInt(sampleGuided(sliceRow(outN.pal_logits.data, i, 4097), sliceRow(outU.pal_logits.data, i, 4097)));
+      done++;
+      setGenProgress(done);
+      await paint();
+    }
+    for (let j = 0; j < 256; j++) {
+      const outN = await state.decSession.run({ txt: txt, pal: tensorI64(pal, [1, 32]), slot: tensorI64(slot, [1, 256]) });
+      const outU = await state.decSession.run({ txt: txtBlank, pal: tensorI64(pal, [1, 32]), slot: tensorI64(slot, [1, 256]) });
+      slot[j] = BigInt(sampleGuided(sliceRow(outN.slot_logits.data, j, 33), sliceRow(outU.slot_logits.data, j, 33)));
+      done++;
+      setGenProgress(done);
+      drawSprite(pal, slot);
+      await paint();
+    }
+    finishSprite(prompt, pal, slot);
+  } catch (err) {
+    console.error(err);
+    toast('Generation failed — please try again');
+  } finally {
+    state.generating = false;
+    setGeneratingUI(false);
+    showGenOverlay(false);
+  }
+}
+
+// history
+const TINTS = ['bg-pinkp/40', 'bg-mintp/50', 'bg-peachp/50', 'bg-bluep/40', 'bg-lavp/40'];
+const FACE_SVG = '<svg class="h-6 w-6" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" aria-hidden="true"><rect x="22" y="22" width="156" height="156" rx="38"/><circle cx="78" cy="82" r="10"/><path d="M56 128 Q 100 102 144 128"/></svg>';
+
+function seedHistory() {
+  state.items = [
+    { id: 'd1', title: 'Cute Pixel Cat', desc: 'dark grey cat, pink ears, sitting', tag: 'Pixel', time: '2 min ago', prompt: 'cute pixel cat', isDefault: true, tint: 0 },
+    { id: 'd2', title: 'Teal Slime', desc: 'cute teal slime, glossy', tag: 'Cute', time: '3 min ago', prompt: 'cute teal slime', isDefault: true, tint: 1 },
+    { id: 'd3', title: 'Golden Sword', desc: 'pixel sword, shiny gold', tag: 'Item', time: '10 min ago', prompt: 'golden sword', isDefault: true, tint: 2 },
+    { id: 'd4', title: 'Reef Shark', desc: 'blue shark, pixel art', tag: 'Animal', time: '30 min ago', prompt: 'reef shark', isDefault: true, tint: 3 },
+    { id: 'd5', title: 'Pixel Mushroom', desc: 'red mushroom, cute', tag: 'Item', time: '1 hr ago', prompt: 'pixel mushroom', isDefault: true, tint: 4 }
+  ];
+}
+
+function renderHistory() {
+  const list = $('historyList');
+  list.innerHTML = '';
+  const q = ($('searchInput').value || '').toLowerCase();
+  let shown = 0;
+  for (const item of state.items) {
+    const hay = (item.title + ' ' + item.desc + ' ' + item.prompt).toLowerCase();
+    if (q && hay.indexOf(q) === -1) continue;
+    shown++;
+    const el = document.createElement('article');
+    el.className = 'hist-item group flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-3 ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md' + (item._fresh ? ' slide-in' : '');
+    el.tabIndex = 0;
+    el.dataset.id = item.id;
+    const thumb = item.isDefault
+      ? '<span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl ' + TINTS[item.tint || 0] + ' text-navy/80">' + FACE_SVG + '</span>'
+      : '<canvas class="hist-thumb pixelated h-12 w-12 shrink-0 rounded-xl ring-1 ring-black/5" width="16" height="16"></canvas>';
+    el.innerHTML = thumb +
+      '<span class="min-w-0 flex-1">' +
+        '<span class="block truncate text-sm font-bold">' + escapeHtml(item.title) + '</span>' +
+        '<span class="block truncate text-xs text-muted">' + escapeHtml(item.desc) + '</span>' +
+        '<span class="mt-1.5 inline-block rounded-full bg-surface px-2 py-0.5 text-[11px] font-bold text-muted">' + escapeHtml(item.tag) + '</span>' +
+      '</span>' +
+      '<span class="flex shrink-0 flex-col items-end gap-1">' +
+        '<span class="text-[11px] text-muted">' + escapeHtml(item.time) + '</span>' +
+        '<button class="hist-menu-btn grid h-6 w-6 place-items-center rounded-full text-muted transition hover:bg-surface hover:text-ink" aria-label="More options">' +
+          '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>' +
+        '</button>' +
+      '</span>';
+    if (!item.isDefault) {
+      const cv = el.querySelector('.hist-thumb');
+      if (cv) paintSprite(cv.getContext('2d'), item.pal, item.slot);
+    }
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.hist-menu-btn')) return;
+      openHistoryItem(item);
+    });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') openHistoryItem(item); });
+    el.querySelector('.hist-menu-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openItemMenu(e.currentTarget, item);
+    });
+    list.appendChild(el);
+    item._fresh = false;
+  }
+  $('historyEmpty').classList.toggle('hidden', shown > 0);
+}
+
+function openHistoryItem(item) {
+  if (item.isDefault) {
+    $('promptInput').value = item.prompt;
+    generateSprite();
+    return;
+  }
+  state.current = item;
+  pushView(item);
+  drawSprite(item.pal, item.slot);
+  showSprite();
+  updateHeart();
+}
+
+function openItemMenu(anchor, item) {
+  state.menuItem = item;
+  const menu = $('itemMenu');
+  $('itemDl').style.display = item.isDefault ? 'none' : '';
+  const r = anchor.getBoundingClientRect();
+  menu.style.top = Math.min(window.innerHeight - 190, r.bottom + 6) + 'px';
+  menu.style.left = Math.max(8, r.right - 192) + 'px';
+  menu.classList.remove('hidden');
+}
+
+function removeItem(item) {
+  state.items = state.items.filter((x) => x.id !== item.id);
+  if (state.current && state.current.id === item.id) {
+    state.current = null;
+    spriteCanvas.classList.add('hidden');
+    $('placeholderIcon').classList.remove('hidden');
+    updateHeart();
+  }
+  renderHistory();
+}
+
+// like, download, copy, expand
+function updateHeart() {
+  const icon = $('heartIcon');
+  const liked = !!(state.current && state.current.liked);
+  icon.setAttribute('fill', liked ? 'currentColor' : 'none');
+  icon.classList.toggle('text-red-500', liked);
+}
+
+function slugify(s) {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'sprite';
+}
+
+function downloadSpritePng(item) {
+  if (!item || !item.pal) {
+    toast('Generate a sprite first');
+    return;
+  }
+  const off = document.createElement('canvas');
+  off.width = 96;
+  off.height = 96;
+  const octx = off.getContext('2d');
+  if (!octx) return;
+  octx.imageSmoothingEnabled = false;
+  const tmp = document.createElement('canvas');
+  tmp.width = 16;
+  tmp.height = 16;
+  paintSprite(tmp.getContext('2d'), item.pal, item.slot);
+  octx.drawImage(tmp, 0, 0, 96, 96);
+  const done = (blob) => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'meopix-' + slugify(item.prompt) + '.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  if (typeof off.toBlob === 'function') off.toBlob(done, 'image/png');
+  else toast('This browser cannot save PNGs');
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Prompt copied');
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      toast('Prompt copied');
+    } catch (e2) {
+      toast('Could not copy');
+    }
+    ta.remove();
+  }
+}
+
+function openLightbox() {
+  if (!state.current) {
+    toast('Generate a sprite first');
+    return;
+  }
+  paintSprite($('lightboxCanvas').getContext('2d'), state.current.pal, state.current.slot);
+  $('lightboxPrompt').textContent = '“' + state.current.prompt + '”';
+  const lb = $('lightbox');
+  lb.classList.remove('hidden');
+  lb.classList.add('flex');
+}
+
+function closeLightbox() {
+  const lb = $('lightbox');
+  lb.classList.add('hidden');
+  lb.classList.remove('flex');
+}
+
+// view history, undo and redo
+function showViewAt(index) {
+  const item = state.viewStack[index];
+  if (!item) return;
+  state.viewIndex = index;
+  state.current = item;
+  drawSprite(item.pal, item.slot);
+  showSprite();
+  updateHeart();
+}
+
+// aspect ratio: changes the stage shape and the pill states together
+function setAspect(value) {
+  state.aspect = value;
+  $('aspectValue').textContent = value;
+  const parts = value.split(':');
+  const w = Number(parts[0]);
+  const h = Number(parts[1]);
+  const stage = $('stageWrap');
+  stage.style.aspectRatio = w + ' / ' + h;
+  const landscape = w > h;
+  stage.style.width = landscape ? 'min(100%, 640px)' : 'min(100%, 420px)';
+  spriteCanvas.style.width = landscape ? 'min(56%, 300px)' : 'min(78%, 380px)';
+  document.querySelectorAll('.aspect-pill').forEach((b) => {
+    const on = b.dataset.aspect === value;
+    b.className = 'aspect-pill flex-1 rounded-full py-1.5 text-xs font-bold transition ' + (on ? 'bg-navy text-white shadow-sm' : 'text-muted hover:bg-surface');
+  });
+  document.querySelectorAll('.aspect-opt .check').forEach((c) => c.classList.add('invisible'));
+  const opt = document.querySelector('.aspect-opt[data-aspect="' + value + '"] .check');
+  if (opt) opt.classList.remove('invisible');
+}
+
+// prompt ideas
+const SUGGESTIONS = ['cute teal slime', 'golden sword', 'pixel mushroom', 'reef shark', 'tiny robot', 'red panda', 'crystal dragon', 'space cat', 'cozy cottage', 'blue butterfly', 'little wizard', 'strawberry cake', 'sleepy fox', 'pink axolotl', 'mini castle', 'happy frog'];
+function randomPrompt() {
+  return SUGGESTIONS[Math.floor(Math.random() * SUGGESTIONS.length)];
+}
+
+// wire everything up
+function init() {
+  seedHistory();
+  renderHistory();
+  setAspect('3:4');
+
+  $('modalDownloadBtn').addEventListener('click', startDownload);
+  $('modalRetryBtn').addEventListener('click', startDownload);
+  $('generateBtn').addEventListener('click', generateSprite);
+  $('promptInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      generateSprite();
+    }
+  });
+
+  $('suggestBtn').addEventListener('click', () => {
+    $('promptInput').value = randomPrompt();
+    $('promptInput').focus();
+  });
+  $('sparkleBtn').addEventListener('click', () => {
+    $('promptInput').value = randomPrompt();
+    generateSprite();
+  });
+  $('surpriseBtn').addEventListener('click', () => {
+    $('promptInput').value = randomPrompt();
+    generateSprite();
+  });
+  document.querySelectorAll('.quick-pick').forEach((b) => {
+    b.addEventListener('click', () => {
+      $('promptInput').value = b.dataset.prompt;
+      generateSprite();
+    });
+  });
+
+  $('uploadBtn').addEventListener('click', () => $('uploadInput').click());
+  $('uploadInput').addEventListener('change', () => {
+    const file = $('uploadInput').files && $('uploadInput').files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      $('refImg').src = reader.result;
+      $('refPreview').classList.remove('hidden');
+      $('refPreview').classList.add('flex');
+    };
+    reader.readAsDataURL(file);
+  });
+  $('refRemove').addEventListener('click', () => {
+    $('uploadInput').value = '';
+    $('refPreview').classList.add('hidden');
+    $('refPreview').classList.remove('flex');
+  });
+
+  $('styleBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu($('styleMenu')); });
+  $('modelBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu($('modelMenu')); });
+  $('aspectBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu($('aspectMenu')); });
+  document.querySelectorAll('.style-opt').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.style = b.dataset.style;
+      $('styleValue').textContent = state.style;
+      document.querySelectorAll('.style-opt .check').forEach((c) => c.classList.add('invisible'));
+      b.querySelector('.check').classList.remove('invisible');
+      closeAllMenus();
+    });
+  });
+  document.querySelectorAll('.model-opt').forEach((b) => {
+    b.addEventListener('click', () => {
+      $('modelValue').textContent = b.dataset.model;
+      document.querySelectorAll('.model-opt .check').forEach((c) => c.classList.add('invisible'));
+      b.querySelector('.check').classList.remove('invisible');
+      closeAllMenus();
+    });
+  });
+  document.querySelectorAll('.aspect-opt').forEach((b) => {
+    b.addEventListener('click', () => { setAspect(b.dataset.aspect); closeAllMenus(); });
+  });
+  document.querySelectorAll('.aspect-pill').forEach((b) => {
+    b.addEventListener('click', () => setAspect(b.dataset.aspect));
+  });
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        b.classList.remove('bg-white', 'shadow-sm');
+        b.classList.add('text-muted');
+      });
+      btn.classList.add('bg-white', 'shadow-sm');
+      btn.classList.remove('text-muted');
+      if (btn.dataset.tab !== 'Image') toast(btn.dataset.tab + ' is coming soon');
+    });
+  });
+
+  document.querySelectorAll('.side-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.side-btn').forEach((b) => {
+        b.classList.remove('bg-navy', 'text-white', 'shadow-sm');
+        b.classList.add('text-muted');
+      });
+      btn.classList.add('bg-navy', 'text-white', 'shadow-sm');
+      btn.classList.remove('text-muted');
+      const side = btn.dataset.side;
+      if (side === 'create') $('promptInput').focus();
+      else if (side === 'grid') $('historyList').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      else if (side !== 'home') toast('Coming soon');
+    });
+  });
+
+  $('bellBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu($('bellMenu')); });
+  $('msgBtn').addEventListener('click', () => toast('Messages are coming soon'));
+  $('searchInput').addEventListener('input', renderHistory);
+  $('viewAllBtn').addEventListener('click', () => {
+    state.historyExpanded = !state.historyExpanded;
+    $('historyList').style.maxHeight = state.historyExpanded ? 'none' : '430px';
+    $('viewAllBtn').textContent = state.historyExpanded ? 'Show Less' : 'View All';
+  });
+
+  $('heartBtn').addEventListener('click', () => {
+    if (!state.current) { toast('Generate a sprite first'); return; }
+    state.current.liked = !state.current.liked;
+    updateHeart();
+  });
+  $('downloadBtn').addEventListener('click', () => downloadSpritePng(state.current));
+  $('canvasMenuBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu($('canvasMenu')); });
+  $('canvasDl').addEventListener('click', () => { downloadSpritePng(state.current); closeAllMenus(); });
+  $('canvasCopy').addEventListener('click', () => {
+    if (!state.current) toast('Generate a sprite first');
+    else copyText(state.current.prompt);
+    closeAllMenus();
+  });
+  $('canvasRemove').addEventListener('click', () => {
+    if (state.current) removeItem(state.current);
+    closeAllMenus();
+  });
+
+  $('undoBtn').addEventListener('click', () => {
+    if (state.viewIndex > 0) showViewAt(state.viewIndex - 1);
+    else toast('Nothing before this sprite');
+  });
+  $('redoBtn').addEventListener('click', () => {
+    if (state.viewIndex < state.viewStack.length - 1) showViewAt(state.viewIndex + 1);
+    else toast('Nothing after this sprite');
+  });
+  $('expandBtn').addEventListener('click', openLightbox);
+  $('lightboxClose').addEventListener('click', closeLightbox);
+  $('lightbox').addEventListener('click', (e) => { if (e.target === $('lightbox')) closeLightbox(); });
+
+  $('itemLoad').addEventListener('click', () => { if (state.menuItem) openHistoryItem(state.menuItem); closeAllMenus(); });
+  $('itemDl').addEventListener('click', () => { if (state.menuItem) downloadSpritePng(state.menuItem); closeAllMenus(); });
+  $('itemCopy').addEventListener('click', () => { if (state.menuItem) copyText(state.menuItem.prompt); closeAllMenus(); });
+  $('itemRemove').addEventListener('click', () => { if (state.menuItem) removeItem(state.menuItem); closeAllMenus(); });
+}
+
+init();
+
+// small debug handle, handy in the console
+window.__meopix = { state: state, generateSprite: generateSprite, tokenize: tokenize, sampleGuided: sampleGuided, drawSprite: drawSprite, startDownload: startDownload };
+</script>
+</body>
+</html>
