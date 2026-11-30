@@ -1,6 +1,6 @@
 // Headless smoke test for the React Meopix app: the modal shows on
 // first load, the model downloads and saves, a prompt generates a
-// sprite message, the download makes a real 512x512 png, and a return
+// sprite message, the download makes a real 4096x4096 png, and a return
 // visit loads the saved model with no network fetch.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ThemeProvider } from 'next-themes'
@@ -168,7 +168,7 @@ describe('Meopix React app', () => {
     db.close()
   })
 
-  it('generates a sprite message and downloads a real 512x512 png', async () => {
+  it('generates a sprite message and downloads a real 4096x4096 png', async () => {
     renderApp()
     await screen.findByText('Download the model to start', {}, { timeout: 10000 })
     fireEvent.click(screen.getByRole('button', { name: /^download$/i }))
@@ -191,10 +191,10 @@ describe('Meopix React app', () => {
     for (let i = 0; i < 256; i++) if (last.data[i * 4 + 3] === 255) filled++
     expect(filled).toBeGreaterThan(100)
 
-    // downloading the sprite makes a 512x512 png blob
+    // downloading the sprite makes a 4096x4096 png blob
     fireEvent.click(downloadBtn)
     await waitFor(() => expect(pngBlobs.length).toBeGreaterThan(0))
-    expect(pngBlobs[pngBlobs.length - 1]).toEqual({ width: 512, height: 512 })
+    expect(pngBlobs[pngBlobs.length - 1]).toEqual({ width: 4096, height: 4096 })
   })
 
   it('return visit: saved model loads with zero model fetches, no modal', async () => {
